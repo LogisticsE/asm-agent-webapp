@@ -1,0 +1,45 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "location": {
+      "value": "westeurope"
+    },
+    "webAppName": {
+      "value": "<unique-webapp-name>"
+    },
+    "appServicePlanName": {
+      "value": "asp-eurofins-ai-agent-we"
+    },
+    "logAnalyticsWorkspaceName": {
+      "value": "law-eurofins-ai-agent-we"
+    },
+    "appInsightsName": {
+      "value": "appi-eurofins-ai-agent-we"
+    },
+    "storageAccountName": {
+      "value": "steurofinsagentwe01"
+    },
+    "redisName": {
+      "value": "redis-eurofins-ai-agent-we"
+    },
+    "sqlServerName": {
+      "value": "sql-eurofins-ai-agent-we"
+    },
+    "sqlDatabaseName": {
+      "value": "eurofinsapp"
+    },
+    "sqlAdminLogin": {
+      "value": "sqladminuser"
+    },
+    "sqlAdminPassword": {
+      "value": "<secure-password>"
+    },
+    "linuxFxVersion": {
+      "value": "PYTHON|3.11"
+    },
+    "appServiceSku": {
+      "value": "S1"
+    }
+  }
+}

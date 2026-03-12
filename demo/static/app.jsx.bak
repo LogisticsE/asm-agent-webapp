@@ -1,0 +1,1721 @@
+// Eurofins ASM Agent – React UI  (Round 3)
+// Changes: Outlook drag-and-drop, folder import, writing agent, feedback note in editor.
+
+const { useState, useEffect, useRef, useCallback } = React;
+
+// =============================
+// DESIGN TOKENS
+// =============================
+
+const C = {
+  brand:        '#003883',   // Eurofins blue
+  brandDark:    '#002660',
+  brandLight:   '#E8EDF6',
+  accent:       '#EE7D11',   // Eurofins orange
+  accentDark:   '#C96A0D',
+  accentLight:  '#FEF0E3',
+  white:        '#FFFFFF',
+  bgApp:        '#F3F4F6',
+  border:       '#E5E7EB',
+  textPrimary:  '#111827',
+  textSecondary:'#6B7280',
+  textTertiary: '#9CA3AF',
+  error:        '#DC2626',
+  warning:      '#D97706',
+  info:         '#2563EB',
+};
+
+const S = {
+  body: {
+    backgroundColor: C.bgApp,
+    color: C.textPrimary,
+    height: '100vh',
+    display: 'flex',
+    flexDirection: 'column',
+    overflow: 'hidden',
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+    margin: 0,
+    padding: 0,
+  },
+  header: {
+    backgroundColor: C.brand,
+    color: 'white',
+    height: '52px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: '0 20px',
+    flexShrink: 0,
+  },
+  brand: {
+    fontSize: '16px',
+    fontWeight: 700,
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    letterSpacing: '-0.3px',
+  },
+  headerRight: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    fontSize: '13px',
+    color: 'rgba(255,255,255,0.85)',
+  },
+  // Main layout: sidebar fixed + flex container for resizable center/right
+  mainOuter: {
+    display: 'flex',
+    flex: 1,
+    overflow: 'hidden',
+  },
+  // Sidebar
+  sidebar: {
+    width: '300px',
+    flexShrink: 0,
+    background: C.white,
+    borderRight: `1px solid ${C.border}`,
+    display: 'flex',
+    flexDirection: 'column',
+    height: '100%',
+    overflow: 'hidden',
+  },
+  sidebarHeader: {
+    padding: '12px',
+    borderBottom: `1px solid ${C.border}`,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px',
+  },
+  sidebarActions: { display: 'flex', gap: '6px' },
+  searchInput: {
+    flex: 1,
+    backgroundColor: C.bgApp,
+    border: `1px solid ${C.border}`,
+    borderRadius: '6px',
+    padding: '7px 10px',
+    fontSize: '13px',
+    color: C.textPrimary,
+    outline: 'none',
+  },
+  composeBtn: {
+    backgroundColor: C.accent,
+    color: 'white',
+    border: 'none',
+    borderRadius: '6px',
+    padding: '7px 12px',
+    fontSize: '12px',
+    fontWeight: 600,
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+  },
+  folderBtn: {
+    backgroundColor: 'white',
+    color: C.textSecondary,
+    border: `1px solid ${C.border}`,
+    borderRadius: '6px',
+    padding: '7px 10px',
+    fontSize: '12px',
+    fontWeight: 500,
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+    title: 'Import from folder',
+  },
+  filterTabs: { display: 'flex', borderBottom: `1px solid ${C.border}` },
+  filterTab: (active) => ({
+    padding: '8px 12px',
+    fontSize: '12px',
+    color: active ? C.accent : C.textSecondary,
+    cursor: 'pointer',
+    borderBottom: active ? `2px solid ${C.accent}` : '2px solid transparent',
+    fontWeight: active ? 600 : 400,
+    transition: 'all 0.15s',
+  }),
+  scrollArea: { flex: 1, overflowY: 'auto' },
+  emailItem: (selected, hovered) => ({
+    padding: '12px 14px',
+    borderBottom: `1px solid ${C.border}`,
+    cursor: 'pointer',
+    backgroundColor: selected ? C.brandLight : hovered ? '#F9FAFB' : 'white',
+    borderLeft: selected ? `3px solid ${C.brand}` : '3px solid transparent',
+    transition: 'background 0.12s',
+  }),
+  emailItemRow: { display: 'flex', justifyContent: 'space-between', marginBottom: '3px' },
+  emailSender: (unread) => ({ fontWeight: unread ? 700 : 500, fontSize: '13px', color: C.textPrimary }),
+  emailTime: { fontSize: '11px', color: C.textTertiary, flexShrink: 0, marginLeft: '6px' },
+  emailSubject: (unread) => ({
+    fontSize: '12px',
+    color: unread ? C.textPrimary : C.textSecondary,
+    fontWeight: unread ? 600 : 400,
+    marginBottom: '2px',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  }),
+  emailPreview: {
+    fontSize: '11px',
+    color: C.textTertiary,
+    lineHeight: 1.4,
+    display: '-webkit-box',
+    WebkitLineClamp: 2,
+    WebkitBoxOrient: 'vertical',
+    overflow: 'hidden',
+  },
+  unreadDot: {
+    width: '7px', height: '7px', borderRadius: '50%',
+    backgroundColor: C.accent, flexShrink: 0, marginTop: '3px',
+  },
+  dropZone: (active) => ({
+    margin: '8px',
+    padding: '12px',
+    border: `2px dashed ${active ? C.brand : C.border}`,
+    borderRadius: '8px',
+    backgroundColor: active ? C.brandLight : '#FAFAFA',
+    textAlign: 'center',
+    fontSize: '12px',
+    color: active ? C.brand : C.textTertiary,
+    cursor: 'default',
+    transition: 'all 0.15s',
+    userSelect: 'none',
+  }),
+  // Resizable panels container
+  resizableContainer: {
+    display: 'flex',
+    flex: 1,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  divider: {
+    width: '5px',
+    flexShrink: 0,
+    backgroundColor: C.border,
+    cursor: 'col-resize',
+    transition: 'background 0.15s',
+    zIndex: 10,
+  },
+  dividerHovered: {
+    width: '5px',
+    flexShrink: 0,
+    backgroundColor: C.brand,
+    cursor: 'col-resize',
+    zIndex: 10,
+  },
+  // Center panel
+  centerPanel: {
+    background: 'white',
+    display: 'flex',
+    flexDirection: 'column',
+    height: '100%',
+    overflow: 'hidden',
+    flexShrink: 0,
+  },
+  emailDetailHeader: {
+    padding: '20px 24px 16px',
+    borderBottom: `1px solid ${C.border}`,
+    flexShrink: 0,
+  },
+  detailSubject: { fontSize: '17px', fontWeight: 600, marginBottom: '12px', color: C.textPrimary },
+  detailMeta: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' },
+  senderInfo: { display: 'flex', gap: '12px', alignItems: 'center' },
+  avatar: {
+    width: '34px', height: '34px', borderRadius: '50%',
+    backgroundColor: C.bgApp, border: `1px solid ${C.border}`,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    fontSize: '12px', fontWeight: 700, color: C.brand, flexShrink: 0,
+  },
+  emailBody: {
+    padding: '20px 24px',
+    fontSize: '14px',
+    lineHeight: 1.65,
+    color: C.textPrimary,
+    flex: 1,
+    overflowY: 'auto',
+  },
+  threadContainer: {
+    flex: 1,
+    overflowY: 'auto',
+    display: 'flex',
+    flexDirection: 'column',
+  },
+  threadMessage: (isReply) => ({
+    padding: '16px 24px',
+    borderBottom: `1px solid ${C.border}`,
+    backgroundColor: isReply ? C.brandLight : 'white',
+  }),
+  threadMeta: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    marginBottom: '10px',
+  },
+  threadAvatar: (isReply) => ({
+    width: '30px', height: '30px', borderRadius: '50%',
+    backgroundColor: isReply ? C.brand : C.bgApp,
+    border: `1px solid ${isReply ? C.brand : C.border}`,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    fontSize: '11px', fontWeight: 700,
+    color: isReply ? 'white' : C.brand,
+    flexShrink: 0,
+  }),
+  threadSender: {
+    fontWeight: 600, fontSize: '13px', color: C.textPrimary,
+  },
+  threadTime: {
+    fontSize: '11px', color: C.textTertiary, marginLeft: 'auto',
+  },
+  threadBody: {
+    fontSize: '13px', lineHeight: 1.65, color: C.textPrimary,
+  },
+  detailActions: {
+    padding: '14px 24px',
+    borderTop: `1px solid ${C.border}`,
+    display: 'flex',
+    gap: '8px',
+    flexShrink: 0,
+    alignItems: 'center',
+  },
+  // Right panel
+  rightPanel: {
+    backgroundColor: C.bgApp,
+    display: 'flex',
+    flexDirection: 'column',
+    height: '100%',
+    overflow: 'hidden',
+    flexShrink: 0,
+  },
+  rightHeader: {
+    background: 'white',
+    padding: '14px 16px',
+    borderBottom: `1px solid ${C.border}`,
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  rightTitle: {
+    fontSize: '13px', fontWeight: 600, color: C.textPrimary,
+    display: 'flex', alignItems: 'center', gap: '7px',
+  },
+  workspaceArea: {
+    padding: '14px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '12px',
+    overflowY: 'auto',
+    flex: 1,
+  },
+  card: (dimmed) => ({
+    background: 'white',
+    border: `1px solid ${C.border}`,
+    borderRadius: '10px',
+    padding: '14px',
+    boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
+    opacity: dimmed ? 0.45 : 1,
+    transition: 'opacity 0.2s',
+  }),
+  cardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' },
+  cardLabel: (color) => ({
+    fontSize: '11px', fontWeight: 700, color: color || C.accent,
+    display: 'flex', alignItems: 'center', gap: '5px',
+    textTransform: 'uppercase', letterSpacing: '0.5px',
+  }),
+  // Draft preview: no clamp, scrollable
+  cardPreview: {
+    fontSize: '13px',
+    color: C.textPrimary,
+    lineHeight: 1.6,
+    marginBottom: '10px',
+    whiteSpace: 'pre-wrap',
+    maxHeight: '380px',
+    overflowY: 'auto',
+  },
+  cardActions: { display: 'flex', gap: '6px', alignItems: 'center' },
+  actionBar: {
+    background: 'white',
+    padding: '12px 14px',
+    borderTop: `1px solid ${C.border}`,
+    display: 'flex',
+    gap: '8px',
+    flexShrink: 0,
+  },
+  btnPrimary: (hovered) => ({
+    padding: '8px 16px', borderRadius: '6px', fontSize: '13px', fontWeight: 600,
+    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px',
+    backgroundColor: hovered ? C.brandDark : C.brand,
+    color: 'white', border: 'none', transition: 'background 0.15s',
+  }),
+  btnSecondary: (hovered) => ({
+    padding: '8px 14px', borderRadius: '6px', fontSize: '13px', fontWeight: 500,
+    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px',
+    backgroundColor: hovered ? C.bgApp : 'white',
+    border: `1px solid ${C.border}`, color: C.textPrimary, transition: 'background 0.15s',
+  }),
+  btnSmall: (active, color) => ({
+    padding: '4px 8px', borderRadius: '5px', fontSize: '12px', fontWeight: 500,
+    cursor: 'pointer',
+    border: `1px solid ${active ? color || C.brand : C.border}`,
+    backgroundColor: active ? (color ? color + '18' : C.brandLight) : 'white',
+    color: active ? (color || C.brand) : C.textSecondary,
+    transition: 'all 0.15s',
+  }),
+  btnWarning: (hovered) => ({
+    padding: '7px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 500,
+    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px',
+    backgroundColor: hovered ? '#FEF3C7' : 'white',
+    border: `1px solid ${C.warning}`, color: C.warning, transition: 'background 0.15s',
+  }),
+  emptyState: {
+    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+    flex: 1, color: C.textTertiary, gap: '8px', padding: '32px', textAlign: 'center',
+  },
+  modalOverlay: {
+    position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.35)',
+    display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 300,
+  },
+  modal: {
+    background: 'white', borderRadius: '12px', padding: '24px',
+    width: '500px', maxWidth: '92vw',
+    boxShadow: '0 20px 40px rgba(0,0,0,0.15)',
+    display: 'flex', flexDirection: 'column', gap: '14px',
+  },
+  modalTitle: { fontSize: '16px', fontWeight: 700, color: C.textPrimary },
+  input: {
+    width: '100%', border: `1px solid ${C.border}`, borderRadius: '6px',
+    padding: '8px 10px', fontSize: '13px', color: C.textPrimary,
+    outline: 'none', boxSizing: 'border-box',
+  },
+  select: {
+    width: '100%', border: `1px solid ${C.border}`, borderRadius: '6px',
+    padding: '8px 10px', fontSize: '13px', color: C.textPrimary,
+    outline: 'none', boxSizing: 'border-box', backgroundColor: 'white',
+  },
+  label: { fontSize: '12px', fontWeight: 600, color: C.textSecondary, marginBottom: '4px', display: 'block' },
+  toast: (visible, color) => ({
+    position: 'fixed', top: visible ? '24px' : '0px', left: '50%',
+    transform: 'translateX(-50%)',
+    background: color || C.brand,
+    color: 'white', padding: '10px 18px', borderRadius: '8px',
+    fontSize: '13px', fontWeight: 500,
+    boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+    display: 'flex', alignItems: 'center', gap: '8px',
+    opacity: visible ? 1 : 0, pointerEvents: 'none',
+    transition: 'opacity 0.3s, top 0.3s', zIndex: 400,
+  }),
+  reasoningBox: {
+    background: '#F9FAFB', border: `1px solid ${C.border}`,
+    borderRadius: '8px', padding: '10px 12px',
+    fontSize: '12px', color: C.textSecondary, lineHeight: 1.5,
+  },
+  notesToggle: {
+    display: 'flex', alignItems: 'center', gap: '6px',
+    fontSize: '12px', color: C.textSecondary, cursor: 'pointer',
+    padding: '6px 0',
+  },
+  notesTextarea: {
+    width: '100%', border: `1px solid ${C.border}`, borderRadius: '6px',
+    padding: '8px 10px', fontSize: '13px', color: C.textPrimary,
+    resize: 'vertical', minHeight: '72px', fontFamily: 'inherit',
+    outline: 'none', boxSizing: 'border-box',
+  },
+};
+
+// =============================
+// PLAIN TEXT → HTML (auto-link URLs)
+// =============================
+
+function plaintextToHtml(text) {
+  if (!text) return '';
+  // Escape HTML entities first
+  const escaped = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  // Auto-link http(s) URLs
+  const linked = escaped.replace(
+    /(https?:\/\/[^\s<>"]+)/g,
+    '<a href="$1" target="_blank" rel="noopener noreferrer" style="color:#003883">$1</a>'
+  );
+  // Preserve line breaks
+  return linked.replace(/\n/g, '<br>');
+}
+
+// =============================
+// MARKDOWN → HTML
+// =============================
+
+function markdownToHtml(md) {
+  if (!md) return '';
+  let html = md;
+
+  // Bold and italic
+  html = html.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/\*([^*\n]+?)\*/g, '<em>$1</em>');
+
+  // Headings
+  html = html.replace(/^#### (.+)$/gm, '<h4 style="margin:8px 0 4px;font-size:13px">$1</h4>');
+  html = html.replace(/^### (.+)$/gm, '<h3 style="margin:10px 0 4px;font-size:14px">$1</h3>');
+  html = html.replace(/^## (.+)$/gm, '<h2 style="margin:12px 0 6px;font-size:15px">$1</h2>');
+  html = html.replace(/^# (.+)$/gm, '<h1 style="margin:14px 0 8px;font-size:16px">$1</h1>');
+
+  // Horizontal rule
+  html = html.replace(/^---+$/gm, '<hr style="border:none;border-top:1px solid #E5E7EB;margin:12px 0"/>');
+
+  // Bullet lists — collect consecutive li items
+  html = html.replace(/((?:^[*-] .+\n?)+)/gm, (block) => {
+    const items = block.trim().split('\n').map(l => `<li>${l.replace(/^[*-] /, '')}</li>`).join('');
+    return `<ul style="margin:6px 0;padding-left:20px">${items}</ul>`;
+  });
+
+  // Numbered lists
+  html = html.replace(/((?:^\d+\. .+\n?)+)/gm, (block) => {
+    const items = block.trim().split('\n').map(l => `<li>${l.replace(/^\d+\. /, '')}</li>`).join('');
+    return `<ol style="margin:6px 0;padding-left:20px">${items}</ol>`;
+  });
+
+  // Tables (basic: | col | col |)
+  html = html.replace(/((?:^\|.+\|\n?)+)/gm, (block) => {
+    const rows = block.trim().split('\n').filter(r => !/^\|[-:| ]+\|$/.test(r.trim()));
+    if (rows.length === 0) return block;
+    const tableRows = rows.map((row, i) => {
+      const cells = row.split('|').filter((_, idx) => idx > 0 && idx < row.split('|').length - 1);
+      const tag = i === 0 ? 'th' : 'td';
+      const cellsHtml = cells.map(c => `<${tag} style="border:1px solid #E5E7EB;padding:5px 10px;text-align:left">${c.trim()}</${tag}>`).join('');
+      return `<tr>${cellsHtml}</tr>`;
+    }).join('');
+    return `<table style="border-collapse:collapse;width:100%;margin:8px 0;font-size:13px">${tableRows}</table>`;
+  });
+
+  // Paragraphs: double newlines → <br><br>
+  html = html.replace(/\n{2,}/g, '<br><br>');
+  html = html.replace(/\n/g, '<br>');
+
+  return html;
+}
+
+// =============================
+// SAMPLE EMAILS
+// =============================
+
+const SAMPLE_EMAILS = [
+  {
+    id: 1, sender: 'Jan de Vries', email: 'j.devries@waterbedrijf.nl',
+    subject: 'Detectielimiet PFAS in grondwater', time: '10:42',
+    preview: 'Kunt u de LOD/LOQ voor PFAS (PFOA en PFOS) in grondwater bevestigen?',
+    avatarText: 'JV', unread: true, processed: false, replies: [],
+    body: 'Beste Eurofins team,\n\nWij ontvingen recent een analyserapport voor grondwatermonsters.\n\nKunt u de detectielimiet (LOD/LOQ) voor PFAS (PFOA en PFOS) in grondwater bevestigen? Welke container is vereist voor monstername en wat is de maximale bewaringstermijn?\n\nMet vriendelijke groet,\nJan de Vries\nWaterbedrijf Noord',
+  },
+  {
+    id: 2, sender: 'Marie Dubois', email: 'm.dubois@gemeente.be',
+    subject: 'Levertijd zware metalen bodem – urgent', time: '09:15',
+    preview: 'Is er een spoed optie voor As, Pb, Hg en Cd in bodem?',
+    avatarText: 'MD', unread: true, processed: false, replies: [],
+    body: 'Goedemiddag,\n\nVoor een urgent bodemsaneringsproject hebben wij de standaard levertijd en de spoed levertijd nodig voor de volgende zware metalen in bodem:\n\n- Arseen (As)\n- Lood (Pb)\n- Kwik (Hg)\n- Cadmium (Cd)\n\nIs er voor elk van deze parameters een rush optie beschikbaar?\n\nAlvast bedankt,\nMarie Dubois\nGemeente Brussel',
+  },
+  {
+    id: 3, sender: 'Thomas Müller', email: 't.muller@industrie.de',
+    subject: 'Container informatie voor grondwater', time: 'Gisteren',
+    preview: 'Welke fles voor grondwateranalyse en kan ik die afzonderlijk bestellen?',
+    avatarText: 'TM', unread: false, processed: false, replies: [],
+    body: 'Hallo,\n\nVoor grondwatermonsters: welke container of fles dien ik te gebruiken?\n\nDaarnaast wil ik weten:\n- Wat is het barcode-prefix van deze container?\n- Kan ik containers afzonderlijk bestellen of alleen per doos?\n- Hoeveel zitten er per doos?\n\nMet vriendelijke groet,\nThomas Müller\nIndustrie GmbH',
+  },
+  {
+    id: 4, sender: 'Sophie Laurent', email: 's.laurent@consulting.fr',
+    subject: 'TAT en accreditatie VOS in grondwater', time: 'Gisteren',
+    preview: 'Standaard en rush TAT voor vluchtige organische stoffen? Geaccrediteerd?',
+    avatarText: 'SL', unread: false, processed: false, replies: [],
+    body: 'Beste,\n\nKunt u de standaard levertijd en de spoed levertijd doorgeven voor vluchtige organische stoffen (VOS) in grondwater?\n\nIs deze analyse geaccrediteerd? Zo ja, door welke instantie?\n\nMet vriendelijke groet,\nSophie Laurent\nEnvironmental Consulting SA',
+  },
+];
+
+// =============================
+// ICONS
+// =============================
+
+const IconSend    = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>;
+const IconStar    = ({ size = 14 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>;
+const IconCheck   = ({ color }) => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={color || C.brand} strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>;
+const IconThumbUp = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>;
+const IconThumbDn = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3z"/><path d="M17 2h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg>;
+const IconEdit    = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>;
+const IconFlag    = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>;
+const IconNote    = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>;
+const IconChevron = ({ open }) => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}><polyline points="6 9 12 15 18 9"/></svg>;
+const IconFolder  = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>;
+const IconArrow   = () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>;
+
+// =============================
+// TOAST
+// =============================
+
+const Toast = ({ visible, message, color }) => (
+  <div style={S.toast(visible, color)}>
+    <IconCheck color="white" />
+    {message || 'Email sent & moved to Processed'}
+  </div>
+);
+
+// =============================
+// COMPOSE MODAL
+// =============================
+
+const ComposeModal = ({ onClose, onSubmit }) => {
+  const [sender, setSender]   = useState('');
+  const [subject, setSubject] = useState('');
+  const [body, setBody]       = useState('');
+  const [btnHov, setBtnHov]   = useState(false);
+
+  return (
+    <div style={S.modalOverlay} onClick={onClose}>
+      <div style={S.modal} onClick={e => e.stopPropagation()}>
+        <div style={S.modalTitle}>Compose Test Email</div>
+        <div><label style={S.label}>Sender name</label>
+          <input style={S.input} value={sender} onChange={e => setSender(e.target.value)} placeholder="e.g. Jan de Vries" /></div>
+        <div><label style={S.label}>Subject</label>
+          <input style={S.input} value={subject} onChange={e => setSubject(e.target.value)} placeholder="e.g. Question about PFAS limits" /></div>
+        <div><label style={S.label}>Email body</label>
+          <textarea style={{ ...S.notesTextarea, minHeight: '130px' }} value={body} onChange={e => setBody(e.target.value)} placeholder="Paste or type the customer email here…" /></div>
+        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+          <button style={S.btnSecondary(false)} onClick={onClose}>Cancel</button>
+          <button style={S.btnPrimary(btnHov)} onClick={() => { if (!body.trim()) return; onSubmit({ sender: sender || 'Unknown', subject: subject || '(no subject)', body }); onClose(); }}
+            onMouseEnter={() => setBtnHov(true)} onMouseLeave={() => setBtnHov(false)}>
+            Send to Agent
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// =============================
+// FOLDER IMPORT MODAL
+// =============================
+
+const FolderImportModal = ({ onClose, onImport }) => {
+  const [folderPath, setFolderPath] = useState('');
+  const [loading, setLoading]       = useState(false);
+  const [btnHov, setBtnHov]         = useState(false);
+
+  const handleLoad = async () => {
+    if (!folderPath.trim()) return;
+    setLoading(true);
+    try {
+      // Set the folder on the server
+      await fetch('/api/watch-folder/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: folderPath.trim() }),
+      });
+      // Fetch emails from the folder
+      const res = await fetch('/api/watch-folder');
+      const data = await res.json();
+      if (data.error && data.emails.length === 0) {
+        alert(data.error);
+        setLoading(false);
+        return;
+      }
+      onImport(data.emails || [], folderPath.trim());
+      onClose();
+    } catch (err) {
+      alert('Failed to load folder: ' + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div style={S.modalOverlay} onClick={onClose}>
+      <div style={S.modal} onClick={e => e.stopPropagation()}>
+        <div style={S.modalTitle}><IconFolder /> Import emails from folder</div>
+        <div style={{ fontSize: '13px', color: C.textSecondary }}>
+          Paste the full path to a folder containing <strong>.msg</strong> or <strong>.eml</strong> files.
+          New files dropped into this folder will auto-appear every 10 seconds.
+        </div>
+        <div>
+          <label style={S.label}>Folder path</label>
+          <input style={S.input} value={folderPath} onChange={e => setFolderPath(e.target.value)}
+            placeholder="e.g. C:\Users\you\Desktop\inbox" />
+        </div>
+        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+          <button style={S.btnSecondary(false)} onClick={onClose}>Cancel</button>
+          <button style={S.btnPrimary(btnHov)} disabled={loading}
+            onClick={handleLoad}
+            onMouseEnter={() => setBtnHov(true)} onMouseLeave={() => setBtnHov(false)}>
+            {loading ? 'Loading…' : 'Load Emails'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// =============================
+// FORWARD / FLAG MODAL
+// =============================
+
+const FORWARD_REASONS = [
+  'Wrongfully flagged as test capabilities question',
+  'Not relevant to ASM team',
+  'Duplicate email',
+  'Forwarded to wrong inbox',
+  'Other',
+];
+
+const ForwardModal = ({ onClose, onSubmit }) => {
+  const [to, setTo]         = useState('');
+  const [reason, setReason] = useState(FORWARD_REASONS[0]);
+  const [notes, setNotes]   = useState('');
+  const [btnHov, setBtnHov] = useState(false);
+
+  return (
+    <div style={S.modalOverlay} onClick={onClose}>
+      <div style={S.modal} onClick={e => e.stopPropagation()}>
+        <div style={S.modalTitle}>⚑ Flag / Forward Email</div>
+        <div style={{ fontSize: '13px', color: C.textSecondary }}>
+          Send this email back to the originating mailbox or forward it to another team.
+        </div>
+        <div><label style={S.label}>Forward to (email address)</label>
+          <input style={S.input} type="email" value={to} onChange={e => setTo(e.target.value)}
+            placeholder="e.g. agent@eurofins.com" /></div>
+        <div><label style={S.label}>Reason</label>
+          <select style={S.select} value={reason} onChange={e => setReason(e.target.value)}>
+            {FORWARD_REASONS.map(r => <option key={r} value={r}>{r}</option>)}
+          </select>
+        </div>
+        <div><label style={S.label}>Additional notes (optional)</label>
+          <textarea style={{ ...S.notesTextarea, minHeight: '56px' }} value={notes}
+            onChange={e => setNotes(e.target.value)} placeholder="Add any extra context…" /></div>
+        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+          <button style={S.btnSecondary(false)} onClick={onClose}>Cancel</button>
+          <button style={S.btnWarning(btnHov)} onClick={() => onSubmit({ to, reason, notes })}
+            onMouseEnter={() => setBtnHov(true)} onMouseLeave={() => setBtnHov(false)}>
+            <IconFlag /> Send Back
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// =============================
+// SIDEBAR
+// =============================
+
+const EmailItem = ({ email, selected, onClick }) => {
+  const [hov, setHov] = useState(false);
+  return (
+    <div style={S.emailItem(selected, hov)} onClick={() => onClick(email)}
+      onMouseEnter={() => setHov(true)} onMouseLeave={() => setHov(false)}>
+      <div style={S.emailItemRow}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+          {email.unread && <div style={S.unreadDot} />}
+          <span style={S.emailSender(email.unread)}>{email.sender}</span>
+        </div>
+        <span style={S.emailTime}>{email.time}</span>
+      </div>
+      <div style={S.emailSubject(email.unread)}>{email.subject}</div>
+      <div style={S.emailPreview}>{email.preview}</div>
+    </div>
+  );
+};
+
+const Sidebar = ({ emails, selectedId, onSelect, onCompose, onOpenFolder, onFileDrop, searchQuery, setSearchQuery, activeTab, setActiveTab }) => {
+  const [dropActive, setDropActive] = useState(false);
+  const tabs = ['Inbox', 'Processed'];
+  const inboxEmails     = emails.filter(e => !e.processed && (e.subject.toLowerCase().includes(searchQuery.toLowerCase()) || e.sender.toLowerCase().includes(searchQuery.toLowerCase())));
+  const processedEmails = emails.filter(e => e.processed);
+  const displayed = activeTab === 'Processed' ? processedEmails : inboxEmails;
+  const unreadCount = emails.filter(e => e.unread && !e.processed).length;
+
+  const handleDragOver = (e) => { e.preventDefault(); setDropActive(true); };
+  const handleDragLeave = () => setDropActive(false);
+  const handleDrop = (e) => { setDropActive(false); onFileDrop(e); };
+
+  return (
+    <aside style={S.sidebar}>
+      <div style={S.sidebarHeader}>
+        <div style={S.sidebarActions}>
+          <input style={S.searchInput} type="text" placeholder="Search emails…"
+            value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
+          <button style={S.folderBtn} onClick={onOpenFolder} title="Import from folder">
+            <IconFolder />
+          </button>
+          <button style={{ ...S.composeBtn, padding: '7px 13px', fontSize: '16px' }} onClick={onCompose} title="Compose">+</button>
+        </div>
+        <div style={S.filterTabs}>
+          {tabs.map(tab => (
+            <div key={tab} style={S.filterTab(activeTab === tab)} onClick={() => setActiveTab(tab)}>
+              {tab}{tab === 'Inbox' && unreadCount > 0 ? ` (${unreadCount})` : ''}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div style={S.scrollArea}>
+        {displayed.length === 0 && (
+          <div style={{ padding: '24px', color: C.textTertiary, fontSize: '13px', textAlign: 'center' }}>
+            {activeTab === 'Processed' ? 'No processed emails yet.' : 'No emails match your search.'}
+          </div>
+        )}
+        {displayed.map(email => (
+          <EmailItem key={email.id} email={email} selected={selectedId === email.id} onClick={onSelect} />
+        ))}
+      </div>
+
+      {/* Outlook drag-and-drop zone */}
+      <div
+        style={S.dropZone(dropActive)}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
+        {dropActive ? 'Release to import email' : 'Drop .msg / .eml here'}
+      </div>
+    </aside>
+  );
+};
+
+// =============================
+// CENTER PANEL
+// =============================
+
+const CenterPanel = ({ email, onGenerate, processing, onForward, width }) => {
+  const [genHov, setGenHov]   = useState(false);
+  const [flagHov, setFlagHov] = useState(false);
+
+  if (!email) {
+    return (
+      <section style={{ ...S.centerPanel, width }}>
+        <div style={S.emptyState}>
+          <IconStar size={32} />
+          <div style={{ fontSize: '14px', fontWeight: 500 }}>Select an email to view it</div>
+          <div style={{ fontSize: '12px' }}>Choose from the inbox on the left</div>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section style={{ ...S.centerPanel, width }}>
+      <div style={S.emailDetailHeader}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={S.detailSubject}>{email.subject}</div>
+          {(email.replies || []).length > 0 && (
+            <span style={{ fontSize: '11px', color: C.textSecondary, fontWeight: 500, whiteSpace: 'nowrap' }}>
+              {(email.replies || []).length} {(email.replies || []).length === 1 ? 'reply' : 'replies'}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Thread view: original message + any sent replies */}
+      <div style={S.threadContainer}>
+        {/* Original incoming email */}
+        <div style={S.threadMessage(false)}>
+          <div style={S.threadMeta}>
+            <div style={S.threadAvatar(false)}>{email.avatarText}</div>
+            <div>
+              <div style={S.threadSender}>{email.sender} &lt;{email.email}&gt;</div>
+              <div style={{ fontSize: '11px', color: C.textSecondary }}>To: ASM Customer Service</div>
+            </div>
+            <span style={S.threadTime}>{email.time}</span>
+          </div>
+          <div style={S.threadBody}
+            dangerouslySetInnerHTML={{ __html: email.htmlBody || plaintextToHtml(email.body) }}
+          />
+          {/* File attachments (non-inline) */}
+          {(email.attachments || []).length > 0 && (
+            <div style={{ marginTop: '10px', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+              {(email.attachments || []).map((att, i) => (
+                <a key={i}
+                  href={`data:${att.mime};base64,${att.data}`}
+                  download={att.name}
+                  style={{
+                    display: 'inline-flex', alignItems: 'center', gap: '5px',
+                    padding: '4px 10px', borderRadius: '5px', fontSize: '12px',
+                    border: `1px solid ${C.border}`, background: C.bgApp,
+                    color: C.brand, textDecoration: 'none',
+                  }}>
+                  📎 {att.name}
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Sent replies */}
+        {(email.replies || []).map((reply, i) => (
+          <div key={i} style={S.threadMessage(true)}>
+            <div style={S.threadMeta}>
+              <div style={S.threadAvatar(true)}>CS</div>
+              <div>
+                <div style={S.threadSender}>Eurofins Customer Service</div>
+                <div style={{ fontSize: '11px', color: C.textSecondary }}>To: {email.sender}</div>
+              </div>
+              <span style={S.threadTime}>{reply.time}</span>
+            </div>
+            <div style={S.threadBody} dangerouslySetInnerHTML={{ __html: reply.html }} />
+          </div>
+        ))}
+      </div>
+
+      <div style={S.detailActions}>
+        <button disabled={processing}
+          style={{ ...S.btnPrimary(genHov), opacity: processing ? 0.65 : 1, cursor: processing ? 'not-allowed' : 'pointer' }}
+          onMouseEnter={() => setGenHov(true)} onMouseLeave={() => setGenHov(false)}
+          onClick={() => onGenerate(email)}>
+          {processing ? 'Generating…' : '✦ Generate Drafts'}
+        </button>
+        <button style={S.btnWarning(flagHov)}
+          onMouseEnter={() => setFlagHov(true)} onMouseLeave={() => setFlagHov(false)}
+          onClick={onForward}>
+          <IconFlag /> Flag / Forward
+        </button>
+      </div>
+    </section>
+  );
+};
+
+// =============================
+// RICH TEXT EDITOR TOOLBAR
+// =============================
+
+const RichToolbar = ({ editorRef }) => {
+  const exec = (cmd, val) => {
+    editorRef.current && editorRef.current.focus();
+    document.execCommand(cmd, false, val || null);
+  };
+
+  const tools = [
+    { label: 'B',  title: 'Bold',          cmd: 'bold',            style: { fontWeight: 'bold' } },
+    { label: 'I',  title: 'Italic',        cmd: 'italic',          style: { fontStyle: 'italic' } },
+    { label: 'U',  title: 'Underline',     cmd: 'underline',       style: { textDecoration: 'underline' } },
+    { label: '—',  title: 'Strikethrough', cmd: 'strikeThrough',   style: {} },
+    { sep: true },
+    { label: '≡',  title: 'Bullet list',   cmd: 'insertUnorderedList', style: {} },
+    { label: '1.',  title: 'Numbered list', cmd: 'insertOrderedList',   style: {} },
+    { sep: true },
+    { label: '→',  title: 'Indent',        cmd: 'indent',          style: {} },
+    { label: '←',  title: 'Outdent',       cmd: 'outdent',         style: {} },
+    { sep: true },
+    { label: '↺',  title: 'Undo',          cmd: 'undo',            style: {} },
+    { label: '↻',  title: 'Redo',          cmd: 'redo',            style: {} },
+  ];
+
+  return (
+    <div className="rich-toolbar">
+      {tools.map((t, i) =>
+        t.sep
+          ? <span key={i} style={{ width: '1px', background: C.border, margin: '2px 4px', alignSelf: 'stretch' }} />
+          : <button key={i} title={t.title} className="rich-toolbar-btn" style={t.style}
+              onMouseDown={e => { e.preventDefault(); exec(t.cmd); }}>
+              {t.label}
+            </button>
+      )}
+    </div>
+  );
+};
+
+// =============================
+// WRITING AGENT (chat bar inside editor)
+// =============================
+
+const QUICK_CHIPS = [
+  'Make more concise',
+  'More formal',
+  'Less formal',
+  'Fix grammar',
+  'Translate to Dutch',
+];
+
+const WritingAgent = ({ editorRef }) => {
+  const [instruction, setInstruction] = useState('');
+  const [rewriting, setRewriting]     = useState(false);
+
+  const handleRewrite = async (text) => {
+    const instr = (text || instruction).trim();
+    if (!instr) return;
+    setInstruction('');
+    setRewriting(true);
+    try {
+      const currentHtml = editorRef.current?.innerHTML || '';
+      const res = await fetch('/api/rewrite-draft', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ html: currentHtml, instruction: instr }),
+      });
+      const data = await res.json();
+      if (data.result && editorRef.current) {
+        editorRef.current.innerHTML = data.result;
+      }
+    } catch (err) {
+      console.error('Rewrite error:', err);
+    } finally {
+      setRewriting(false);
+    }
+  };
+
+  const handleChip = (chip) => handleRewrite(chip);
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleRewrite(instruction);
+    }
+  };
+
+  return (
+    <div style={{
+      borderTop: `1px solid ${C.border}`,
+      padding: '10px 12px',
+      background: '#FAFAFA',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '8px',
+      flexShrink: 0,
+    }}>
+      {/* Quick chips */}
+      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+        {QUICK_CHIPS.map(chip => (
+          <button key={chip}
+            disabled={rewriting}
+            style={{
+              ...S.btnSmall(false),
+              fontSize: '11px',
+              padding: '3px 9px',
+              opacity: rewriting ? 0.5 : 1,
+              cursor: rewriting ? 'not-allowed' : 'pointer',
+            }}
+            onClick={() => handleChip(chip)}>
+            {chip}
+          </button>
+        ))}
+      </div>
+      {/* Free-text input + send */}
+      <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+        <input
+          style={{
+            ...S.input,
+            flex: 1,
+            padding: '6px 10px',
+            fontSize: '12px',
+            backgroundColor: 'white',
+          }}
+          placeholder="Type a custom instruction and press Enter…"
+          value={instruction}
+          onChange={e => setInstruction(e.target.value)}
+          onKeyDown={handleKeyDown}
+          disabled={rewriting}
+        />
+        <button
+          style={{
+            ...S.btnPrimary(false),
+            padding: '6px 10px',
+            opacity: rewriting ? 0.65 : 1,
+            cursor: rewriting ? 'not-allowed' : 'pointer',
+            flexShrink: 0,
+          }}
+          disabled={rewriting}
+          onClick={() => handleRewrite(instruction)}>
+          {rewriting ? <span className="spinner" /> : <IconArrow />}
+        </button>
+      </div>
+    </div>
+  );
+};
+
+// =============================
+// DRAFT EDITOR (rich text)
+// =============================
+
+const DraftEditor = ({ draftLabel, htmlContent, onSend, onBack }) => {
+  const editorRef   = useRef(null);
+  const [sendHov, setSendHov]       = useState(false);
+  const [backHov, setBackHov]       = useState(false);
+  const [feedbackNote, setFeedbackNote] = useState('');
+
+  useEffect(() => {
+    if (editorRef.current && htmlContent !== undefined) {
+      editorRef.current.innerHTML = htmlContent;
+    }
+  }, []); // only on mount — user edits are live in the DOM
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+      <div style={{ padding: '14px 14px 0', display: 'flex', flexDirection: 'column', flex: 1, gap: '8px', overflow: 'hidden' }}>
+        <div style={{ ...S.card(false), display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden', padding: '14px 14px 0' }}>
+          <div style={{ ...S.cardHeader, flexShrink: 0 }}>
+            <div style={S.cardLabel()}>
+              <IconEdit /> Editing: {draftLabel}
+            </div>
+          </div>
+          <RichToolbar editorRef={editorRef} />
+          <div
+            ref={editorRef}
+            className="rich-editor"
+            contentEditable
+            suppressContentEditableWarning
+            style={{
+              flex: 1,
+              minHeight: '0',
+              overflowY: 'auto',
+              border: `1px solid ${C.border}`,
+              borderRadius: '6px',
+              padding: '10px 12px',
+              fontSize: '13px',
+              lineHeight: 1.65,
+              color: C.textPrimary,
+              outline: 'none',
+              backgroundColor: '#FAFAFA',
+              fontFamily: 'inherit',
+              marginBottom: '10px',
+            }}
+          />
+          {/* Writing agent chat bar */}
+          <WritingAgent editorRef={editorRef} />
+        </div>
+      </div>
+
+      {/* Feedback note */}
+      <div style={{ padding: '8px 14px 0', flexShrink: 0 }}>
+        <label style={{ ...S.label, marginBottom: '4px' }}>Optional feedback on this draft</label>
+        <textarea
+          style={{ ...S.notesTextarea, minHeight: '48px', fontSize: '12px' }}
+          rows={2}
+          placeholder="What could be improved? (sent with the draft feedback)"
+          value={feedbackNote}
+          onChange={e => setFeedbackNote(e.target.value)}
+        />
+      </div>
+
+      <div style={S.actionBar}>
+        <button style={S.btnPrimary(sendHov)} onClick={() => onSend(editorRef.current?.innerHTML || '', feedbackNote)}
+          onMouseEnter={() => setSendHov(true)} onMouseLeave={() => setSendHov(false)}>
+          <IconSend /> Send Email
+        </button>
+        <button style={S.btnSecondary(backHov)} onClick={onBack}
+          onMouseEnter={() => setBackHov(true)} onMouseLeave={() => setBackHov(false)}>
+          ← Back to Drafts
+        </button>
+      </div>
+    </div>
+  );
+};
+
+// =============================
+// DRAFT CARD
+// =============================
+
+const DraftCard = ({ label, labelColor, htmlContent, onSelect, onFeedback, feedback, dimmed }) => {
+  const [selHov, setSelHov] = useState(false);
+
+  return (
+    <div style={S.card(dimmed)}>
+      <div style={S.cardHeader}>
+        <div style={S.cardLabel(labelColor)}>
+          <IconStar size={10} />{label}
+        </div>
+        <div style={{ display: 'flex', gap: '4px' }}>
+          <button style={{ ...S.btnSmall(feedback === 'up', C.accent), color: feedback === 'up' ? C.accent : C.textTertiary }}
+            title="Good draft" onClick={() => onFeedback('up')}><IconThumbUp /></button>
+          <button style={{ ...S.btnSmall(feedback === 'down', C.error), color: feedback === 'down' ? C.error : C.textTertiary }}
+            title="Poor draft" onClick={() => onFeedback('down')}><IconThumbDn /></button>
+        </div>
+      </div>
+      {/* Render markdown as HTML */}
+      <div style={S.cardPreview} dangerouslySetInnerHTML={{ __html: htmlContent }} />
+      <div style={S.cardActions}>
+        <button style={S.btnPrimary(selHov)}
+          onMouseEnter={() => setSelHov(true)} onMouseLeave={() => setSelHov(false)}
+          onClick={onSelect}>
+          <IconEdit /> Select &amp; Edit
+        </button>
+      </div>
+    </div>
+  );
+};
+
+// =============================
+// CS NOTES WIDGET
+// =============================
+
+const CSNotes = ({ emailId }) => {
+  const [expanded, setExpanded] = useState(false);
+  const [notes, setNotes]       = useState('');
+  const [saved, setSaved]       = useState(false);
+
+  const handleSave = async () => {
+    try {
+      await fetch('/api/cs-note', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email_id: emailId, note: notes }),
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (err) {
+      console.error('CS note error:', err);
+    }
+  };
+
+  return (
+    <div style={{ background: 'white', border: `1px solid ${C.border}`, borderRadius: '10px', padding: '10px 14px' }}>
+      <div style={S.notesToggle} onClick={() => setExpanded(e => !e)}>
+        <IconNote /><span>Add note for AI learning</span>
+        <IconChevron open={expanded} />
+      </div>
+      {expanded && (
+        <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <textarea style={S.notesTextarea} value={notes} onChange={e => setNotes(e.target.value)}
+            placeholder="Add context about this email for future AI learning (e.g. 'Customer was asking about method EN-ISO 17294, not the standard method')…" />
+          <button style={{ ...S.btnPrimary(false), alignSelf: 'flex-start', fontSize: '12px', padding: '5px 12px' }}
+            onClick={handleSave}>
+            {saved ? '✓ Saved' : 'Save Note'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// =============================
+// RIGHT PANEL
+// =============================
+
+const RightPanel = ({
+  processingState, toolCount, phase,
+  draftA, draftB,
+  selectedDraft, setSelectedDraft,
+  feedbackA, feedbackB,
+  onFeedback, onSend,
+  reasoningSummary,
+  selectedEmailId,
+  width,
+}) => {
+  const [summaryOpen, setSummaryOpen] = useState(false);
+
+  const handleSelectA = () => setSelectedDraft('a');
+  const handleSelectB = () => setSelectedDraft('b');
+  const handleBack    = () => setSelectedDraft(null);
+
+  const htmlA = draftA ? markdownToHtml(draftA) : '';
+  const htmlB = draftB ? markdownToHtml(draftB) : '';
+
+  return (
+    <aside style={{ ...S.rightPanel, width }}>
+      <div style={S.rightHeader}>
+        <div style={S.rightTitle}><IconStar /> Draft Assistant</div>
+        {processingState === 'loading' && (
+          <span style={{ fontSize: '11px', color: C.textSecondary }}>
+            {phase === 'a' ? 'Generating Draft A…' : 'Generating Draft B…'}
+          </span>
+        )}
+        {processingState === 'ready' && (
+          <span style={{ fontSize: '11px', color: C.accent, fontWeight: 600 }}>2 drafts ready</span>
+        )}
+      </div>
+
+      {/* IDLE */}
+      {processingState === 'idle' && (
+        <div style={S.emptyState}>
+          <IconStar size={28} />
+          <div style={{ fontSize: '13px', fontWeight: 500 }}>No drafts yet</div>
+          <div style={{ fontSize: '12px' }}>Select an email and click "Generate Drafts"</div>
+        </div>
+      )}
+
+      {/* LOADING */}
+      {processingState === 'loading' && (
+        <div style={S.workspaceArea}>
+          {/* Simple progress indicator instead of raw tool badges */}
+          <div style={{ ...S.reasoningBox, display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <span className="spinner" />
+            <span>
+              Agent is researching your email…
+              {toolCount > 0 && <strong> ({toolCount} database {toolCount === 1 ? 'query' : 'queries'} completed)</strong>}
+            </span>
+          </div>
+          {/* Show Draft A as soon as it arrives */}
+          {draftA && (
+            <DraftCard label="Draft A — GPT-4.1" labelColor={C.accent} htmlContent={htmlA}
+              onSelect={handleSelectA} onFeedback={r => onFeedback('a', r)} feedback={feedbackA} dimmed={false} />
+          )}
+        </div>
+      )}
+
+      {/* READY — drafts visible, not editing */}
+      {processingState === 'ready' && !selectedDraft && (
+        <div style={S.workspaceArea}>
+          <DraftCard label="Draft A — GPT-4.1" labelColor={C.accent} htmlContent={htmlA}
+            onSelect={handleSelectA} onFeedback={r => onFeedback('a', r)} feedback={feedbackA} dimmed={false} />
+          <DraftCard label="Draft B — GPT-5" labelColor={C.info} htmlContent={htmlB}
+            onSelect={handleSelectB} onFeedback={r => onFeedback('b', r)} feedback={feedbackB} dimmed={false} />
+
+          {/* Reasoning summary */}
+          {reasoningSummary && (
+            <div>
+              <div style={{ ...S.notesToggle, padding: '4px 0' }} onClick={() => setSummaryOpen(o => !o)}>
+                <span style={{ fontSize: '12px', color: C.textSecondary }}>How the agent reasoned</span>
+                <IconChevron open={summaryOpen} />
+              </div>
+              {summaryOpen && <div style={S.reasoningBox}>{reasoningSummary}</div>}
+            </div>
+          )}
+
+          {/* CS notes widget */}
+          {selectedEmailId && <CSNotes emailId={selectedEmailId} />}
+        </div>
+      )}
+
+      {/* EDITING */}
+      {processingState === 'ready' && selectedDraft && (
+        <DraftEditor
+          draftLabel={selectedDraft === 'a' ? 'Draft A — GPT-4.1' : 'Draft B — GPT-5'}
+          htmlContent={selectedDraft === 'a' ? htmlA : htmlB}
+          onSend={onSend}
+          onBack={handleBack}
+        />
+      )}
+    </aside>
+  );
+};
+
+// =============================
+// HEADER
+// =============================
+
+const Header = () => (
+  <header style={S.header}>
+    <div style={S.brand}>
+      <img src="/static/eurofins%20logo.png" alt="Eurofins" style={{ height: '32px', width: 'auto', display: 'block' }} />
+      Eurofins ASM Agent
+    </div>
+    <div style={S.headerRight}>
+      <span style={{ padding: '3px 8px', background: 'rgba(255,255,255,0.15)', borderRadius: '12px', fontSize: '11px' }}>Demo</span>
+    </div>
+  </header>
+);
+
+// =============================
+// DRAGGABLE DIVIDER
+// =============================
+
+const useDraggableDivider = (defaultPct = 50) => {
+  const [pct, setPct] = useState(defaultPct);
+  const [dragging, setDragging] = useState(false);
+  const containerRef = useRef(null);
+
+  const onMouseDown = useCallback((e) => {
+    e.preventDefault();
+    setDragging(true);
+  }, []);
+
+  useEffect(() => {
+    if (!dragging) return;
+    const onMove = (e) => {
+      const container = containerRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const newPct = Math.min(80, Math.max(20, (x / rect.width) * 100));
+      setPct(newPct);
+    };
+    const onUp = () => setDragging(false);
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+    return () => { document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); };
+  }, [dragging]);
+
+  return { pct, containerRef, onMouseDown, dragging };
+};
+
+// =============================
+// MAIN APP
+// =============================
+
+const WorkspacePage = () => {
+  const [emails, setEmails]               = useState(SAMPLE_EMAILS);
+  const [selectedEmail, setSelectedEmail] = useState(null);
+  const [searchQuery, setSearchQuery]     = useState('');
+  const [activeTab, setActiveTab]         = useState('Inbox');
+  const [showCompose, setShowCompose]     = useState(false);
+  const [showForward, setShowForward]     = useState(false);
+  const [showFolderImport, setShowFolderImport] = useState(false);
+  const [toast, setToast]                 = useState({ visible: false, message: '', color: undefined });
+
+  // Draft state
+  const [processingState, setProcessingState] = useState('idle');
+  const [phase, setPhase]                     = useState('a');
+  const [toolCount, setToolCount]             = useState(0);
+  const [draftA, setDraftA]                   = useState('');
+  const [draftB, setDraftB]                   = useState('');
+  const [selectedDraft, setSelectedDraft]     = useState(null);
+  const [feedbackA, setFeedbackA]             = useState(null);
+  const [feedbackB, setFeedbackB]             = useState(null);
+  const [reasoningSummary, setReasoningSummary] = useState('');
+
+  // Draft cache: emailId → draft state snapshot
+  const [draftCache, setDraftCache] = useState({});
+
+  // Watched folder path (set by FolderImportModal)
+  const watchFolderRef = useRef('');
+  const pollIntervalRef = useRef(null);
+
+  const esRef = useRef(null);
+  // Refs to collect final draft values inside async SSE closure
+  const draftARef = useRef('');
+  const draftBRef = useRef('');
+  const toolCountRef = useRef(0);
+
+  const { pct, containerRef, onMouseDown: onDividerMouseDown, dragging } = useDraggableDivider(50);
+
+  useEffect(() => { return () => { if (esRef.current) esRef.current.close(); }; }, []);
+
+  // Clean up folder poll on unmount
+  useEffect(() => {
+    return () => { if (pollIntervalRef.current) clearInterval(pollIntervalRef.current); };
+  }, []);
+
+  // Delete selected email with the Delete key (skip if focus is inside an input/textarea)
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key !== 'Delete') return;
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) return;
+      if (!selectedEmail) return;
+      if (esRef.current) esRef.current.close();
+      setEmails(prev => prev.filter(em => em.id !== selectedEmail.id));
+      setSelectedEmail(null);
+      resetDraftState();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [selectedEmail]);
+
+  const showToast = (message, color) => {
+    setToast({ visible: true, message, color });
+    setTimeout(() => setToast(t => ({ ...t, visible: false })), 3000);
+  };
+
+  const resetDraftState = () => {
+    setProcessingState('idle');
+    setPhase('a');
+    setToolCount(0);
+    setDraftA('');
+    setDraftB('');
+    setSelectedDraft(null);
+    setFeedbackA(null);
+    setFeedbackB(null);
+    setReasoningSummary('');
+    draftARef.current = '';
+    draftBRef.current = '';
+    toolCountRef.current = 0;
+  };
+
+  // Build an email object from parsed file data
+  const buildEmailFromParsed = (parsed) => ({
+    id: Date.now() + Math.random(),
+    sender: parsed.sender || 'Unknown',
+    email: parsed.email || '',
+    subject: parsed.subject || '(no subject)',
+    time: 'Now',
+    preview: (parsed.body || parsed.html_body || '').replace(/<[^>]+>/g, '').slice(0, 80),
+    avatarText: (parsed.sender || 'U').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase(),
+    htmlBody: parsed.html_body || '',
+    attachments: parsed.attachments || [],
+    unread: true,
+    processed: false,
+    replies: [],
+    body: parsed.body || '',
+  });
+
+  // Handle Outlook .msg / .eml drag-and-drop onto sidebar
+  const handleEmailFileDrop = async (e) => {
+    e.preventDefault();
+    const file = e.dataTransfer.files[0];
+    if (!file) return;
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+      const res = await fetch('/api/upload-email', { method: 'POST', body: formData });
+      const data = await res.json();
+      if (data.error) { showToast(data.error, C.error); return; }
+      const newEmail = buildEmailFromParsed(data);
+      setEmails(prev => [newEmail, ...prev]);
+      handleSelectEmail(newEmail);
+      showToast(`Imported: ${newEmail.subject}`);
+    } catch (err) {
+      showToast('Failed to import email file', C.error);
+      console.error('File drop error:', err);
+    }
+  };
+
+  // Handle folder import (called by FolderImportModal on success)
+  const handleFolderImport = (parsedEmails, folderPath) => {
+    watchFolderRef.current = folderPath;
+
+    if (parsedEmails.length > 0) {
+      const newEmails = parsedEmails.map(buildEmailFromParsed);
+      setEmails(prev => [...newEmails, ...prev]);
+      showToast(`Imported ${newEmails.length} email${newEmails.length === 1 ? '' : 's'} from folder`);
+    } else {
+      showToast('No new .msg/.eml files found in folder', C.warning);
+    }
+
+    // Start polling for new files every 10 seconds
+    if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+    pollIntervalRef.current = setInterval(async () => {
+      try {
+        const res = await fetch('/api/watch-folder');
+        const data = await res.json();
+        if (data.emails && data.emails.length > 0) {
+          const newEmails = data.emails.map(buildEmailFromParsed);
+          setEmails(prev => [...newEmails, ...prev]);
+          showToast(`${newEmails.length} new email${newEmails.length === 1 ? '' : 's'} from folder`);
+        }
+      } catch (err) {
+        console.error('Folder poll error:', err);
+      }
+    }, 10000);
+  };
+
+  const handleSelectEmail = (email) => {
+    if (esRef.current) esRef.current.close();
+
+    // Mark as read
+    setEmails(prev => prev.map(e => e.id === email.id ? { ...e, unread: false } : e));
+    setSelectedEmail(email);
+    setSelectedDraft(null);
+
+    // Restore from cache or reset
+    const cached = draftCache[email.id];
+    if (cached) {
+      setProcessingState(cached.processingState);
+      setToolCount(cached.toolCount || 0);
+      setDraftA(cached.draftA || '');
+      setDraftB(cached.draftB || '');
+      setFeedbackA(cached.feedbackA || null);
+      setFeedbackB(cached.feedbackB || null);
+      setReasoningSummary(cached.reasoningSummary || '');
+    } else {
+      resetDraftState();
+    }
+  };
+
+  const handleGenerate = async (email) => {
+    if (esRef.current) esRef.current.close();
+    resetDraftState();
+    setProcessingState('loading');
+    setPhase('a');
+
+    let jobId;
+    try {
+      const res = await fetch('/api/process-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email_text: email.body, sender: email.sender, subject: email.subject }),
+      });
+      const data = await res.json();
+      jobId = data.job_id;
+    } catch (err) {
+      console.error('Failed to start job:', err);
+      setProcessingState('idle');
+      return;
+    }
+
+    const es = new EventSource(`/api/stream/${jobId}`);
+    esRef.current = es;
+
+    es.onmessage = (e) => {
+      let evt;
+      try { evt = JSON.parse(e.data); } catch { return; }
+      if (evt.type === 'ping') return;
+
+      if (evt.type === 'tool_start' || evt.type === 'tool_end') {
+        if (evt.type === 'tool_start') {
+          toolCountRef.current += 1;
+          setToolCount(toolCountRef.current);
+        }
+      }
+      if (evt.type === 'draft_a_ready') {
+        draftARef.current = evt.content;
+        setDraftA(evt.content);
+        setPhase('b');
+      }
+      if (evt.type === 'draft_b_ready') {
+        draftBRef.current = evt.content;
+        setDraftB(evt.content);
+        setProcessingState('ready');
+        // Write to cache
+        setDraftCache(prev => ({
+          ...prev,
+          [email.id]: {
+            processingState: 'ready',
+            toolCount: toolCountRef.current,
+            draftA: draftARef.current,
+            draftB: evt.content,
+            feedbackA: null,
+            feedbackB: null,
+            reasoningSummary: '',
+          },
+        }));
+      }
+      if (evt.type === 'reasoning_summary') {
+        setReasoningSummary(evt.summary);
+        setDraftCache(prev => {
+          const existing = prev[email.id] || {};
+          return { ...prev, [email.id]: { ...existing, reasoningSummary: evt.summary } };
+        });
+      }
+      if (evt.type === 'done' || evt.type === 'error') {
+        es.close();
+        if (evt.type === 'error') { console.error('Agent error:', evt.message); setProcessingState('idle'); }
+      }
+    };
+    es.onerror = () => es.close();
+  };
+
+  const handleSend = async (finalHtml, feedbackNote) => {
+    try {
+      await fetch('/api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email_id: selectedEmail?.id,
+          draft_chosen: selectedDraft,
+          rating: null,
+          final_text: finalHtml,
+          feedback_note: feedbackNote || '',
+        }),
+      });
+    } catch (err) { console.error('Send feedback error:', err); }
+
+    // Append reply to thread and mark as processed
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const reply = { html: finalHtml, time: timeStr };
+
+    setEmails(prev => prev.map(e =>
+      e.id === selectedEmail?.id
+        ? { ...e, processed: true, replies: [...(e.replies || []), reply] }
+        : e
+    ));
+
+    // Stay on the email so the user sees the thread — just exit editing mode
+    setSelectedEmail(prev => prev ? { ...prev, processed: true, replies: [...(prev.replies || []), reply] } : prev);
+    setSelectedDraft(null);
+
+    // Remove from draft cache (reply was sent)
+    if (selectedEmail) setDraftCache(prev => { const n = { ...prev }; delete n[selectedEmail.id]; return n; });
+    resetDraftState();
+    showToast('Reply sent & email moved to Processed');
+  };
+
+  const handleCompose = (emailData) => {
+    const composed = {
+      id: Date.now(), sender: emailData.sender, email: '',
+      subject: emailData.subject,
+      preview: emailData.body.substring(0, 80) + '…',
+      time: 'Now', avatarText: emailData.sender.split(' ').map(w => w[0]).join('').substring(0, 2).toUpperCase(),
+      unread: true, processed: false, replies: [], body: emailData.body,
+    };
+    setEmails(prev => [composed, ...prev]);
+    setSelectedEmail(composed);
+    resetDraftState();
+  };
+
+  const handleFeedback = async (draftId, rating) => {
+    if (draftId === 'a') {
+      setFeedbackA(rating);
+      setDraftCache(prev => ({ ...prev, [selectedEmail?.id]: { ...(prev[selectedEmail?.id] || {}), feedbackA: rating } }));
+    } else {
+      setFeedbackB(rating);
+      setDraftCache(prev => ({ ...prev, [selectedEmail?.id]: { ...(prev[selectedEmail?.id] || {}), feedbackB: rating } }));
+    }
+    try {
+      await fetch('/api/feedback', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email_id: selectedEmail?.id, draft_chosen: draftId, rating }),
+      });
+    } catch (err) { console.error('Feedback error:', err); }
+  };
+
+  const handleForwardSubmit = async ({ to, reason, notes }) => {
+    setShowForward(false);
+    try {
+      await fetch('/api/forward-email', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email_id: selectedEmail?.id, to, reason, notes }),
+      });
+    } catch (err) { console.error('Forward error:', err); }
+    setEmails(prev => prev.map(e => e.id === selectedEmail?.id ? { ...e, processed: true } : e));
+    setSelectedEmail(null);
+    resetDraftState();
+    showToast('Email forwarded successfully', C.warning);
+  };
+
+  const isProcessing = processingState === 'loading';
+  const centerWidth  = `${pct}%`;
+  const rightWidth   = `${100 - pct}%`;
+
+  return (
+    <div style={S.body}>
+      <Header />
+
+      <div style={S.mainOuter}>
+        <Sidebar
+          emails={emails} selectedId={selectedEmail?.id}
+          onSelect={handleSelectEmail} onCompose={() => setShowCompose(true)}
+          onOpenFolder={() => setShowFolderImport(true)}
+          onFileDrop={handleEmailFileDrop}
+          searchQuery={searchQuery} setSearchQuery={setSearchQuery}
+          activeTab={activeTab} setActiveTab={setActiveTab}
+        />
+
+        {/* Resizable center + right */}
+        <div ref={containerRef} style={S.resizableContainer}>
+          <CenterPanel
+            email={selectedEmail} onGenerate={handleGenerate}
+            processing={isProcessing} onForward={() => setShowForward(true)}
+            width={centerWidth}
+          />
+          <div
+            style={dragging ? S.dividerHovered : S.divider}
+            onMouseDown={onDividerMouseDown}
+          />
+          <RightPanel
+            processingState={processingState} toolCount={toolCount} phase={phase}
+            draftA={draftA} draftB={draftB}
+            selectedDraft={selectedDraft} setSelectedDraft={setSelectedDraft}
+            feedbackA={feedbackA} feedbackB={feedbackB}
+            onFeedback={handleFeedback} onSend={handleSend}
+            reasoningSummary={reasoningSummary}
+            selectedEmailId={selectedEmail?.id}
+            width={rightWidth}
+          />
+        </div>
+      </div>
+
+      <Toast visible={toast.visible} message={toast.message} color={toast.color} />
+
+      {showCompose && <ComposeModal onClose={() => setShowCompose(false)} onSubmit={handleCompose} />}
+      {showFolderImport && <FolderImportModal onClose={() => setShowFolderImport(false)} onImport={handleFolderImport} />}
+      {showForward && selectedEmail && (
+        <ForwardModal onClose={() => setShowForward(false)} onSubmit={handleForwardSubmit} />
+      )}
+    </div>
+  );
+};
+
+// Bootstrap
+const App = () => {
+  useEffect(() => {
+    document.body.style.margin = '0';
+    document.body.style.padding = '0';
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.height = '100%';
+    document.body.style.height = '100%';
+  }, []);
+  return <WorkspacePage />;
+};
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<App />);

@@ -1,0 +1,12 @@
+flask
+flask-cors
+openai
+anthropic
+python-dotenv
+azure-core
+azure-search-documents
+extract-msg>=0.46.0
+tiktoken
+msal
+requests
+redis>=5.0.0

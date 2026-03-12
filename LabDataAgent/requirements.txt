@@ -1,0 +1,10 @@
+openai
+anthropic
+streamlit
+python-dotenv
+azure-core
+azure-search-documents
+langgraph
+pymssql
+tiktoken
+

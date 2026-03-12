@@ -1,0 +1,127 @@
+/* Eurofins Email Agent – global styles */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Spinner animation used in ToolBadge */
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+.spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #E5E7EB;
+  border-top-color: #003883;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  vertical-align: middle;
+}
+
+/* Subtle scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #D1D5DB;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9CA3AF;
+}
+
+/* Focus ring for inputs / textareas */
+input:focus, textarea:focus {
+  border-color: #003883 !important;
+  box-shadow: 0 0 0 2px rgba(0, 56, 131, 0.12);
+}
+
+/* Prevent text selection drag on UI chrome */
+header, aside {
+  user-select: none;
+}
+
+/* Email body text should be selectable */
+.email-body-text {
+  user-select: text;
+}
+
+/* Rich text editor toolbar */
+.rich-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px 6px;
+  background: #F9FAFB;
+  border: 1px solid #E5E7EB;
+  border-radius: 6px 6px 0 0;
+  border-bottom: none;
+  align-items: center;
+}
+
+.rich-toolbar-btn {
+  padding: 3px 7px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  color: #374151;
+  line-height: 1.4;
+  min-width: 26px;
+  text-align: center;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.rich-toolbar-btn:hover {
+  background: #E5E7EB;
+  border-color: #D1D5DB;
+}
+
+.rich-toolbar-btn:active {
+  background: #D1D5DB;
+}
+
+/* Rich text editable area connects flush to toolbar */
+.rich-editor {
+  border-radius: 0 0 6px 6px !important;
+}
+
+/* Resizer cursor during drag */
+body.resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* Reasoning popover fade in */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Draft panels: ensure minimum width */
+aside[style*="draftPanel"] {
+  min-width: 280px;
+}
+
+/* Placeholder for empty contentEditable */
+[data-placeholder]:empty::before {
+  content: attr(data-placeholder);
+  color: #9CA3AF;
+  pointer-events: none;
+  font-style: italic;
+}
